@@ -23,12 +23,11 @@
             display: flex;
             flex-direction: column;
         }
-        /* 条形码网格布局 - 横向5x4，首行贴紧表头，行距均匀分布 */
+        /* 条形码网格布局 - 横向5x4，固定4等分行，行距与条码数量无关 */
         .barcode-grid {
             display: grid;
             grid-template-columns: repeat(5, 1fr);
-            grid-auto-rows: auto;
-            align-content: space-between;
+            grid-template-rows: repeat(4, 1fr);
             gap: 3mm;
             width: 100%;
             flex: 1;
@@ -39,7 +38,7 @@
             flex-direction: column;
             align-items: center;
             justify-content: center;
-            padding: 2mm 0;
+            padding: 1mm 0;
         }
         .barcode-small {
             width: 100%;
@@ -49,15 +48,17 @@
         }
         .barcode-small svg {
             width: 90%;
-            height: 11mm;
+            height: 16mm;
         }
         .barcode-text {
-            margin-top: 1.5mm;
-            font-size: 8px;
+            margin-top: 0.5mm;
+            font-size: 14px;
+            font-weight: bold;
             font-family: sans-serif;
             color: #333;
             text-align: center;
             word-break: break-all;
+            overflow: hidden;
         }
         /* 装箱单头部信息 */
         .packing-header {
@@ -71,45 +72,78 @@
         .company-info {
             flex: 1;
         }
-        .company-name {
-            font-size: 28px;
-            font-weight: bold;
-            margin-bottom: 2mm;
-        }
         .product-info {
-            font-size: 14px;
+            font-size: 20px;
             line-height: 2;
             display: grid;
             grid-template-columns: auto auto;
-            column-gap: 10mm;
+            column-gap: 4mm;
             align-content: start;
         }
         .qrcode-container {
             width: 55mm;
-            height: 55mm;
             display: flex;
+            flex-direction: column;
             align-items: center;
             justify-content: center;
         }
         .qrcode-container svg {
-            width: 100% !important;
-            height: 100% !important;
+            width: 55mm !important;
+            height: 55mm !important;
+        }
+        .qrcode-label {
+            margin-top: 1mm;
+            font-size: 14px;
+            font-weight: bold;
+            font-family: sans-serif;
+            color: #333;
+        }
+        /* 箱号小二维码（位于汇总二维码左侧） */
+        .box-qrcode {
+            width: 20mm;
+            margin-right: 26mm;
+            align-self: center;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        .box-qrcode svg {
+            width: 20mm !important;
+            height: 20mm !important;
+        }
+        /* 强制横向纸张：A4 横向 297mm × 210mm（放在 @media 外，打印时自动选中横向） */
+        @page {
+            size: 297mm 210mm;
+            margin: 0;
         }
         /* 打印样式控制 */
         @media print {
-            @page {
-                size: A4 landscape;
+            html, body {
+                width: 297mm;
                 margin: 0;
+                padding: 0 !important;
+                background: #fff !important;
             }
-            body {
-                background: #f5f5f5;
-                margin: 0;
-                padding: 0;
-                zoom: 90%;
+            /* 解除外层容器的宽度与间距限制，避免打印缩放或裁切 */
+            .max-w-7xl {
+                max-width: none !important;
+                margin: 0 !important;
+            }
+            #a4-preview,
+            #a4-container {
+                margin: 0 !important;
+                padding: 0 !important;
             }
             .a4-paper {
                 box-shadow: none;
-                margin: 0;
+                margin: 0 auto !important;
+                page-break-after: auto;
+                break-after: auto;
+            }
+            body {
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
             }
             
             .no-print {
@@ -177,12 +211,6 @@
                         <label class="block text-sm text-gray-600 mb-2">厂商名称</label>
                         <input type="text" id="company-name" value="天津钛极智能科技有限公司" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500" readonly>
                     </div>
-                    <div>
-                        <label class="block text-sm text-gray-600 mb-2">装箱信息</label>
-                        <select id="packing-info" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
-                            <option value="装箱单" selected>装箱单</option>
-                        </select>
-                    </div>
 					<div>
 						<label class="block text-sm text-gray-600 mb-2">品牌</label>
 						<select id="brand" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
@@ -218,10 +246,6 @@
                     <div>
                         <label class="block text-sm text-gray-600 mb-2">箱号</label>
                         <input type="text" id="box-number" value="1" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
-                    </div>
-                    <div>
-                        <label class="block text-sm text-gray-600 mb-2">总箱数</label>
-                        <input type="text" id="total-boxes" value="100" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
                     </div>
                 </div>
                 
@@ -302,6 +326,7 @@
                     format: 'CODE128',
                     width: 2,
                     height: 50,
+                    margin: 0,
                     displayValue: false
                 });
                 // 设置viewBox并允许拉伸，便于按打印尺寸缩放
@@ -328,7 +353,6 @@
             
             // 获取装箱单信息
             const companyName = document.getElementById('company-name').value.trim();
-            const packingInfo = document.getElementById('packing-info').value.trim();
             const brand = document.getElementById('brand').value.trim();
             const model = document.getElementById('model').value.trim();
             const product = document.getElementById('product').value.trim();
@@ -336,11 +360,14 @@
             const quantity = document.getElementById('quantity').value.trim();
             const weight = document.getElementById('weight').value.trim();
             const boxNumber = document.getElementById('box-number').value.trim();
-            const totalBoxes = document.getElementById('total-boxes').value.trim();
             
             // 获取当前日期（格式：YYYY年MM月DD日）
             const now = new Date();
-            const formattedDate = `${now.getFullYear()}年${String(now.getMonth() + 1).padStart(2, '0')}月`;
+            const formattedDate = `${now.getFullYear()}年${String(now.getMonth() + 1).padStart(2, '0')}月${String(now.getDate()).padStart(2, '0')}日`;
+
+            // 箱号编码：TJP + 年月日 + _ + 4位箱序号，例如 TJP20261130_0001
+            const dateCode = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+            const boxCode = `TJP${dateCode}_${boxNumber.padStart(4, '0')}`;
 
             // 输入验证
             if (!imeiText) {
@@ -383,6 +410,14 @@
                 return;
             }
 
+            // 生成箱号小二维码
+            const boxQrCodeSvg = generateQRCode(boxCode);
+
+            if (!boxQrCodeSvg) {
+                showError('箱号二维码生成失败');
+                return;
+            }
+
             // 创建A4页面
             const a4Page = document.createElement('div');
             a4Page.className = 'a4-paper';
@@ -396,10 +431,6 @@
             const infoDiv = document.createElement('div');
             infoDiv.className = 'company-info';
             
-            const titleH2 = document.createElement('h2');
-            titleH2.className = 'company-name';
-            titleH2.textContent = packingInfo || '装箱单';
-            
             const productInfoDiv = document.createElement('div');
             productInfoDiv.className = 'product-info';
             productInfoDiv.innerHTML = `
@@ -410,19 +441,28 @@
                 <p><strong>颜色：</strong>${color}</p>
                 <p><strong>数量：</strong>${quantity}</p>
                 <p><strong>重量：</strong>${weight}</p>
-                <p><strong>箱号：</strong>${boxNumber}/${totalBoxes}</p>
+                <p><strong>箱号：</strong>${boxCode}</p>
                 <p><strong>生产日期：</strong>${formattedDate}</p>
             `;
             
-            infoDiv.appendChild(titleH2);
             infoDiv.appendChild(productInfoDiv);
+            
+            // 箱号小二维码
+            const boxQrDiv = document.createElement('div');
+            boxQrDiv.className = 'box-qrcode';
+            boxQrDiv.innerHTML = boxQrCodeSvg;
             
             // 汇总二维码
             const qrDiv = document.createElement('div');
             qrDiv.className = 'qrcode-container';
             qrDiv.innerHTML = summaryQrCodeSvg;
+            const qrLabel = document.createElement('div');
+            qrLabel.className = 'qrcode-label';
+            qrLabel.textContent = 'IMEI码';
+            qrDiv.appendChild(qrLabel);
             
             header.appendChild(infoDiv);
+            header.appendChild(boxQrDiv);
             header.appendChild(qrDiv);
 
             // 创建条形码网格容器
@@ -504,6 +544,8 @@
          * 打印预览
          */
         function printPreview() {
+            // 打印前按当前真实日期重新生成，避免跨天打印日期过期
+            generateA4Layout();
             window.print();
         }
 
@@ -512,6 +554,8 @@
          */
         function exportPDF() {
             alert('请在打印窗口中选择「Microsoft Print to PDF」或「另存为PDF」，即可导出为PDF文件');
+            // 打印前按当前真实日期重新生成，避免跨天打印日期过期
+            generateA4Layout();
             window.print();
         }
 
