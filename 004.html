@@ -181,7 +181,7 @@
                     <i class="fa fa-input-text text-blue-500 mr-2"></i>输入IMEI号
                 </h2>
                 <div class="mb-4">
-                    <label class="block text-sm text-gray-600 mb-2">每行1个IMEI号（最多20个）</label>
+                    <label class="block text-sm text-gray-600 mb-2">每行1个IMEI号（15位数字，最多20个，满15位自动换行）</label>
                     <textarea 
                         id="number-input" 
                         rows="15" 
@@ -192,6 +192,11 @@
                         class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
                     ></textarea>
                     <p id="error-tip" class="text-red-500 text-xs mt-2 hidden"></p>
+                    <p id="stat-tip" class="text-gray-500 text-xs mt-2">已输入 0 个</p>
+                    <label class="flex items-center gap-2 text-sm text-gray-600 mt-3 cursor-pointer select-none">
+                        <input type="checkbox" id="dedupe-toggle" checked class="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500">
+                        自动去重（重复IMEI只保留第1个）
+                    </label>
                 </div>
                 <button id="clear-btn" class="w-full py-2 px-4 border border-gray-300 rounded-md text-gray-600 hover:bg-gray-50 transition mb-3">
                     <i class="fa fa-eraser mr-1"></i>清空输入
@@ -293,8 +298,162 @@
 
     <script>
 
+        // IMEI 长度（满15位自动换行）
+        const IMEI_LENGTH = 15;
+
         // 全局变量
         let qrCodeList = []; // 生成的二维码列表
+
+        /**
+         * Luhn 校验（IMEI 第15位为前14位计算出的校验位）
+         * @param {string} imei - 15位IMEI
+         * @returns {boolean} 校验是否通过
+         */
+        function isLuhnValid(imei) {
+            let sum = 0;
+            for (let i = 0; i < imei.length; i++) {
+                let digit = Number(imei[imei.length - 1 - i]);
+                if (i % 2 === 1) {
+                    digit *= 2;
+                    if (digit > 9) digit -= 9;
+                }
+                sum += digit;
+            }
+            return sum % 10 === 0;
+        }
+
+        /**
+         * 单个IMEI合法性检查
+         * @param {string} imei - 待检查的IMEI
+         * @returns {string} 不合法原因，合法时返回空串
+         */
+        function checkImei(imei) {
+            if (!/^\d+$/.test(imei)) return '含非数字字符';
+            if (imei.length !== IMEI_LENGTH) return `应为${IMEI_LENGTH}位，实际${imei.length}位`;
+            if (!isLuhnValid(imei)) return '校验位错误';
+            return '';
+        }
+
+        /**
+         * 找出所有不合法的IMEI（空行忽略，保留原行号便于定位）
+         * @param {string[]} lines - 按行拆分的输入
+         * @returns {{line: number, value: string, reason: string}[]}
+         */
+        function findInvalidImeis(lines) {
+            const invalid = [];
+            lines.forEach((line, index) => {
+                if (!line) return;
+                const reason = checkImei(line);
+                if (reason) invalid.push({ line: index + 1, value: line, reason });
+            });
+            return invalid;
+        }
+
+        /**
+         * 拼装不合法IMEI提示文案（最多列出3条）
+         * @param {{line: number, value: string, reason: string}[]} invalid
+         * @returns {string} 提示文案
+         */
+        function formatInvalidImeis(invalid) {
+            const detail = invalid.slice(0, 3)
+                .map(item => `第${item.line}行「${item.value || '空'}」（${item.reason}）`)
+                .join('；');
+            const more = invalid.length > 3 ? ` 等共 ${invalid.length} 个` : '';
+            return `IMEI不合法：${detail}${more}`;
+        }
+
+        /**
+         * IMEI输入自动换行：单行超过15位立即折行，保证每行恰好一个IMEI
+         */
+        function autoWrapImeiInput() {
+            const ta = document.getElementById('number-input');
+            const raw = ta.value;
+            const caret = ta.selectionStart;
+
+            let offset = 0; // 当前行在原文中的起始偏移
+            let newCaret = caret;
+            let changed = false;
+            const outLines = [];
+
+            raw.split('\n').forEach(line => {
+                // 去掉空白字符（含粘贴带入的空格），避免带空格的IMEI被误判超长而拆错
+                const clean = line.replace(/\s+/g, '');
+                if (clean !== line) changed = true;
+                if (clean.length > IMEI_LENGTH) {
+                    changed = true;
+                    for (let i = 0; i < clean.length; i += IMEI_LENGTH) {
+                        if (i > 0) {
+                            // 折行插在光标之前时，光标同步后移一位
+                            if (offset + i <= caret) newCaret += 1;
+                        }
+                        outLines.push(clean.slice(i, i + IMEI_LENGTH));
+                    }
+                } else {
+                    outLines.push(clean);
+                }
+                offset += line.length + 1;
+            });
+
+            if (!changed) return;
+
+            ta.value = outLines.join('\n');
+            ta.setSelectionRange(newCaret, newCaret);
+        }
+
+        /**
+         * IMEI去重：保留首次出现的行，删除后续重复行
+         * @returns {number} 被删除的重复行数量
+         */
+        function dedupeImeiInput() {
+            const ta = document.getElementById('number-input');
+            const raw = ta.value;
+            if (!raw) return 0;
+
+            const caret = ta.selectionStart;
+            const seen = new Set();
+            const kept = [];
+            let offset = 0;
+            let newCaret = caret;
+            let removed = 0;
+
+            raw.split('\n').forEach(line => {
+                const key = line.trim();
+                const start = offset;
+                offset += line.length + 1;
+
+                if (!key) {
+                    kept.push(line);
+                    return;
+                }
+                if (seen.has(key)) {
+                    removed += 1;
+                    if (start < caret) newCaret -= line.length + 1;
+                    return;
+                }
+                seen.add(key);
+                kept.push(line);
+            });
+
+            if (!removed) return 0;
+
+            ta.value = kept.join('\n');
+            newCaret = Math.max(0, Math.min(newCaret, ta.value.length));
+            ta.setSelectionRange(newCaret, newCaret);
+            return removed;
+        }
+
+        /**
+         * 清空预览并禁用打印/导出（数据不合法时避免误打旧标签）
+         */
+        function resetPreview() {
+            document.getElementById('a4-preview').classList.add('hidden');
+            document.getElementById('a4-container').innerHTML = '';
+            document.getElementById('empty-preview').classList.remove('hidden');
+            document.getElementById('print-btn').disabled = true;
+            document.getElementById('print-btn').classList.add('opacity-50', 'cursor-not-allowed');
+            document.getElementById('export-btn').disabled = true;
+            document.getElementById('export-btn').classList.add('opacity-50', 'cursor-not-allowed');
+        }
 
         /**
          * 生成二维码
@@ -369,23 +528,32 @@
             const dateCode = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
             const boxCode = `TJP${dateCode}_${boxNumber.padStart(4, '0')}`;
 
-            // 输入验证
+            // 输入验证：逐行检查IMEI合法性（15位数字 + Luhn校验位）
             if (!imeiText) {
                 showError('请输入至少1个IMEI号');
-                return;
+                resetPreview();
+                return false;
             }
-            const imeiList = imeiText.split('\n')
-                .map(imei => imei.trim())
-                .filter(imei => imei &&  /^[a-zA-Z0-9]+$/.test(imei));
-            
+            const allLines = imeiText.split('\n').map(imei => imei.trim());
+            const imeiList = allLines.filter(Boolean);
+
             if (imeiList.length === 0) {
                 showError('请输入有效的IMEI号');
-                return;
+                resetPreview();
+                return false;
             }
-            
+
+            const invalidList = findInvalidImeis(allLines);
+            if (invalidList.length > 0) {
+                showError(formatInvalidImeis(invalidList));
+                resetPreview();
+                return false;
+            }
+
             if (imeiList.length > 20) {
                 showError('IMEI号数量超过20个，无法在一页内显示');
-                return;
+                resetPreview();
+                return false;
             }
             
             hideError();
@@ -398,7 +566,8 @@
             
             if (qrCodeList.some(item => !item.svg)) {
                 showError('部分条形码生成失败，请检查输入');
-                return;
+                resetPreview();
+                return false;
             }
 
             // 生成顶部汇总二维码
@@ -407,7 +576,8 @@
             
             if (!summaryQrCodeSvg) {
                 showError('汇总二维码生成失败');
-                return;
+                resetPreview();
+                return false;
             }
 
             // 生成箱号小二维码
@@ -415,7 +585,8 @@
 
             if (!boxQrCodeSvg) {
                 showError('箱号二维码生成失败');
-                return;
+                resetPreview();
+                return false;
             }
 
             // 创建A4页面
@@ -504,6 +675,7 @@
             document.getElementById('print-btn').classList.remove('opacity-50', 'cursor-not-allowed');
             document.getElementById('export-btn').disabled = false;
             document.getElementById('export-btn').classList.remove('opacity-50', 'cursor-not-allowed');
+            return true;
         }
 
         /**
@@ -530,22 +702,16 @@
         function clearInput() {
             document.getElementById('number-input').value = '';
             hideError();
-            // 重置预览
-            document.getElementById('a4-preview').classList.add('hidden');
-            document.getElementById('empty-preview').classList.remove('hidden');
-            // 禁用按钮
-            document.getElementById('print-btn').disabled = true;
-            document.getElementById('print-btn').classList.add('opacity-50', 'cursor-not-allowed');
-            document.getElementById('export-btn').disabled = true;
-            document.getElementById('export-btn').classList.add('opacity-50', 'cursor-not-allowed');
+            updateQuantityInfo();
+            resetPreview();
         }
 
         /**
          * 打印预览
          */
         function printPreview() {
-            // 打印前按当前真实日期重新生成，避免跨天打印日期过期
-            generateA4Layout();
+            // 打印前按当前真实日期重新生成，避免跨天打印日期过期；数据不合法则不打印
+            if (!generateA4Layout()) return;
             window.print();
         }
 
@@ -553,29 +719,51 @@
          * 导出PDF（引导用户用打印到PDF）
          */
         function exportPDF() {
+            // 数据不合法则不进入打印对话框
+            if (!generateA4Layout()) return;
             alert('请在打印窗口中选择「Microsoft Print to PDF」或「另存为PDF」，即可导出为PDF文件');
-            // 打印前按当前真实日期重新生成，避免跨天打印日期过期
-            generateA4Layout();
             window.print();
         }
 
         /**
-         * 更新数量信息
+         * 更新数量信息与输入统计（含去重提示、合法性校验）
+         * @param {number} removedCount - 本次自动去除的重复行数量
          */
-        function updateQuantityInfo() {
+        function updateQuantityInfo(removedCount = 0) {
             const imeiText = document.getElementById('number-input').value.trim();
             const quantityInput = document.getElementById('quantity');
-            
+            const statEl = document.getElementById('stat-tip');
+
             if (!imeiText) {
                 quantityInput.value = '0台';
+                statEl.textContent = '已输入 0 个';
+                statEl.className = 'text-gray-500 text-xs mt-2';
+                hideError();
                 return;
             }
-            
-            const imeiList = imeiText.split('\n')
-                .map(imei => imei.trim())
-                .filter(imei => imei && /^[a-zA-Z0-9]+$/.test(imei));
-            
+
+            const allLines = imeiText.split('\n').map(imei => imei.trim());
+            const imeiList = allLines.filter(Boolean);
+
             quantityInput.value = imeiList.length + '台';
+            if (imeiList.length > 20) {
+                statEl.textContent = `已输入 ${imeiList.length} 个，超出上限 20 个`;
+                statEl.className = 'text-red-500 text-xs mt-2';
+            } else if (removedCount > 0) {
+                statEl.textContent = `已输入 ${imeiList.length} 个，已自动去除 ${removedCount} 个重复IMEI`;
+                statEl.className = 'text-orange-500 text-xs mt-2';
+            } else {
+                statEl.textContent = `已输入 ${imeiList.length} 个`;
+                statEl.className = 'text-gray-500 text-xs mt-2';
+            }
+
+            // 实时逐行校验IMEI合法性
+            const invalidList = findInvalidImeis(allLines);
+            if (invalidList.length > 0) {
+                showError(formatInvalidImeis(invalidList));
+            } else {
+                hideError();
+            }
         }
 
         // 初始化事件监听
@@ -591,10 +779,21 @@
 
             // 边距设置变更时重新生成
             document.getElementById('margin-select').addEventListener('change', generateA4Layout);
-            
-            // IMEI输入变化时更新数量信息
-            document.getElementById('number-input').addEventListener('input', updateQuantityInfo);
-            
+
+            // IMEI输入变化：自动换行 + 去重 + 数量与合法性同步
+            document.getElementById('number-input').addEventListener('input', event => {
+                if (event.isComposing) return; // 输入法组合中不处理
+                autoWrapImeiInput();
+                const removedCount = document.getElementById('dedupe-toggle').checked ? dedupeImeiInput() : 0;
+                updateQuantityInfo(removedCount);
+            });
+
+            // 去重开关：开启时立即对已有输入执行一次去重
+            document.getElementById('dedupe-toggle').addEventListener('change', event => {
+                const removedCount = event.target.checked ? dedupeImeiInput() : 0;
+                updateQuantityInfo(removedCount);
+            });
+
             // 页面加载时初始化数量信息
             updateQuantityInfo();
         });

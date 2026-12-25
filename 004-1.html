@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>集成码生成工具2026(康护全)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+    <style>
+        /* A4纸核心样式（横向 297mm×210mm） */
+        .a4-paper {
+            width: 297mm;
+            min-height: 210mm;
+            background: #fff;
+            margin: 0 auto;
+            padding: var(--a4-margin, 10mm);
+            box-sizing: border-box;
+            box-shadow: 0 0 10px rgba(0,0,0,0.1);
+            page-break-after: always;
+            font-family: 'Microsoft YaHei', sans-serif;
+            display: flex;
+            flex-direction: column;
+        }
+        /* 集成码网格布局：列数/行数由脚本按二维码数量动态设置 */
+        .qr-grid {
+            display: grid;
+            gap: 4mm;
+            width: 100%;
+            flex: 1;
+            align-items: center;
+            justify-items: center;
+        }
+        .qr-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            max-width: 100%;
+            max-height: 100%;
+            overflow: hidden;
+        }
+        .qr-item svg {
+            display: block;
+        }
+        .qr-label {
+            margin-top: 1mm;
+            font-size: 20px;
+            font-weight: bold;
+            font-family: sans-serif;
+            color: #000;
+            letter-spacing: 0.5px;
+            text-align: center;
+            white-space: nowrap;
+        }
+        /* 装箱单头部信息 */
+        .packing-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 6mm;
+            margin-bottom: 5mm;
+            padding-bottom: 5mm;
+            border-bottom: 1px solid #ddd;
+        }
+        .company-info {
+            flex: 1;
+        }
+        /* 垛码区（垛码文字 + 对应二维码） */
+        .stack-box {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            flex: 0 0 auto;
+        }
+        .stack-box svg {
+            width: 32mm;
+            height: 32mm;
+            display: block;
+        }
+        .stack-label {
+            margin-top: 1mm;
+            font-size: 15px;
+            font-weight: bold;
+            font-family: sans-serif;
+            color: #000;
+            white-space: nowrap;
+        }
+        .product-info {
+            font-size: 20px;
+            line-height: 2;
+            display: grid;
+            grid-template-columns: auto auto;
+            column-gap: 4mm;
+            align-content: start;
+        }
+        /* 强制横向纸张：A4 横向 297mm × 210mm（放在 @media 外，打印时自动选中横向） */
+        @page {
+            size: 297mm 210mm;
+            margin: 0;
+        }
+        /* 打印样式控制 */
+        @media print {
+            html, body {
+                width: 297mm;
+                margin: 0;
+                padding: 0 !important;
+                background: #fff !important;
+            }
+            /* 解除外层容器的宽度与间距限制，避免打印缩放或裁切 */
+            .max-w-7xl {
+                max-width: none !important;
+                margin: 0 !important;
+            }
+            #a4-preview,
+            #a4-container {
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+            .a4-paper {
+                box-shadow: none;
+                margin: 0 auto !important;
+                page-break-after: auto;
+                break-after: auto;
+            }
+            body {
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
+
+            .no-print {
+                display: none !important;
+            }
+        }
+    </style>
+</head>
+<body class="bg-gray-50 p-4 md:p-8">
+    <div class="max-w-7xl mx-auto">
+        <!-- 标题区 -->
+        <header class="mb-6 no-print">
+            <h1 class="text-2xl md:text-3xl font-bold text-gray-800 flex items-center">
+                <i class="fa fa-qrcode text-blue-600 mr-3"></i>
+                集成码生成工具2026(康护全)
+            </h1>
+            <p class="text-gray-500 mt-1">支持批量IMEI输入（最多360个），每个二维码装满后自动新建下一个；箱数按每箱20个自动计算，不足一箱按一箱计</p>
+        </header>
+
+        <!-- 操作区（输入+设置） -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8 no-print">
+            <!-- IMEI输入区 -->
+            <div class="lg:col-span-1 bg-white rounded-lg p-5 shadow-sm border border-gray-200">
+                <h2 class="text-lg font-semibold text-gray-700 mb-4">
+                    <i class="fa fa-input-text text-blue-500 mr-2"></i>输入IMEI号
+                </h2>
+                <div class="mb-4">
+                    <label class="block text-sm text-gray-600 mb-2">每行1个IMEI号（15位数字，最多360个，满15位自动换行）</label>
+                    <textarea
+                        id="number-input"
+                        rows="15"
+                        placeholder="示例：
+868114070002407
+868114070002183
+..."
+                        class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
+                    ></textarea>
+                    <p id="error-tip" class="text-red-500 text-xs mt-2 hidden"></p>
+                    <p id="stat-tip" class="text-gray-500 text-xs mt-2">已输入 0 个</p>
+                    <label class="flex items-center gap-2 text-sm text-gray-600 mb-3 cursor-pointer select-none">
+                        <input type="checkbox" id="dedupe-toggle" checked class="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500">
+                        自动去重（重复IMEI只保留第1个）
+                    </label>
+                </div>
+                <button id="clear-btn" class="w-full py-2 px-4 border border-gray-300 rounded-md text-gray-600 hover:bg-gray-50 transition mb-3">
+                    <i class="fa fa-eraser mr-1"></i>清空输入
+                </button>
+            </div>
+
+            <!-- 集成码信息设置区 -->
+            <div class="lg:col-span-2 bg-white rounded-lg p-5 shadow-sm border border-gray-200">
+                <h2 class="text-lg font-semibold text-gray-700 mb-4">
+                    <i class="fa fa-th-large text-blue-500 mr-2"></i>集成码信息设置
+                </h2>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-5">
+                    <div>
+                        <label class="block text-sm text-gray-600 mb-2">厂商名称</label>
+                        <input type="text" id="company-name" value="天津钛极智能科技有限公司" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500" readonly>
+                    </div>
+                    <div>
+                        <label class="block text-sm text-gray-600 mb-2">品牌</label>
+                        <select id="brand" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                            <option value="康护全" selected>康护全</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm text-gray-600 mb-2">品名</label>
+                        <select id="product" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                            <option value="康护全AI智能呼叫器" selected>康护全AI智能呼叫器</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm text-gray-600 mb-2">型号</label>
+                        <select id="model" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                            <option value="TiHW" selected>TiHW</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm text-gray-600 mb-2">颜色</label>
+                        <select id="color" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                            <option value="白色" selected>白色</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm text-gray-600 mb-2">箱数（每箱20个，自动计算）</label>
+                        <input type="text" id="box-count" value="0箱" class="w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-50 text-gray-600" readonly>
+                    </div>
+                    <div>
+                        <label class="block text-sm text-gray-600 mb-2">总数量</label>
+                        <input type="text" id="total-quantity" value="0台" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-sm text-gray-600 mb-2">垛号</label>
+                        <input type="text" id="stack-number" value="1" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-sm text-gray-600 mb-2">A4边距</label>
+                        <select id="margin-select" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                            <option value="15" selected>15mm（安全）</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- 操作按钮 -->
+                <div class="flex flex-wrap gap-3">
+                    <button id="generate-btn" class="py-2 px-6 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition flex items-center">
+                        <i class="fa fa-magic mr-2"></i>生成集成码
+                    </button>
+                    <button id="print-btn" class="py-2 px-6 bg-green-600 text-white rounded-md hover:bg-green-700 transition flex items-center opacity-50 cursor-not-allowed" disabled>
+                        <i class="fa fa-print mr-2"></i>打印预览
+                    </button>
+                    <button id="export-btn" class="py-2 px-6 bg-gray-700 text-white rounded-md hover:bg-gray-800 transition flex items-center opacity-50 cursor-not-allowed" disabled>
+                        <i class="fa fa-file-pdf-o mr-2"></i>导出PDF
+                    </button>
+                </div>
+
+                <!-- 打印提示 -->
+                <p class="text-xs text-gray-500 mt-3">
+                    <i class="fa fa-info-circle text-blue-500 mr-1"></i>打印时请选择「A4纸张」「横向」和「实际尺寸」，避免二维码被缩放后影响扫描
+                </p>
+            </div>
+        </div>
+
+        <!-- 预览区 -->
+        <div id="empty-preview" class="text-center py-16 bg-white rounded-lg shadow-sm border border-gray-200">
+            <i class="fa fa-file-text-o text-5xl text-gray-300 mb-4"></i>
+            <p class="text-gray-500">输入IMEI号并点击「生成集成码」，此处将显示A4排版预览</p>
+        </div>
+
+        <div id="a4-preview" class="hidden mb-8">
+            <!-- A4页面容器（动态生成） -->
+            <div id="a4-container"></div>
+        </div>
+
+        <footer class="no-print text-center text-xs text-gray-400 mt-6">
+            诺克匠心 · 本工具仅用于内部装箱数据生成，请以实际出货数据核对为准
+        </footer>
+    </div>
+
+    <script>
+        // IMEI 总量上限（最多360个，超出由多个二维码承载）
+        const MAX_IMEI_COUNT = 360;
+        // IMEI 长度（满15位自动换行）
+        const IMEI_LENGTH = 15;
+        // 每箱数量（箱数自动计算：不足一箱按一箱计）
+        const BOX_CAPACITY = 20;
+        // 二维码模块数上限（版本25=117模块，保证打印后模块尺寸约0.5mm，可稳定扫描）
+        const MAX_QR_MODULES = 117;
+        // 单个二维码承载数量搜索上限（模块上限通常先触发）
+        const MAX_IMEI_PER_QR = 200;
+        // 单个二维码最大打印尺寸（mm）
+        const MAX_QR_MM = 85;
+        // 1mm 对应的 CSS 像素（CSS 规范 96dpi）
+        const PX_PER_MM = 96 / 25.4;
+
+        /**
+         * 生成二维码对象
+         * @param {string} content - 二维码内容
+         * @returns {object|null} qrcode 实例
+         */
+        function makeQr(content) {
+            try {
+                const qr = qrcode(0, 'M'); // 中等纠错，兼顾容量与容错
+                qr.addData(content);
+                qr.make();
+                return qr;
+            } catch (error) {
+                console.error('二维码生成失败:', error);
+                return null;
+            }
+        }
+
+        /**
+         * 将二维码对象转成可按尺寸缩放的内联SVG（含静区）
+         * @param {object} qr - qrcode 实例
+         * @returns {string} SVG 字符串
+         */
+        function qrToSvg(qr) {
+            // cellSize=8，margin=24（3模块静区），scalable 输出 viewBox 便于按毫米缩放
+            return qr.createSvgTag({ cellSize: 8, margin: 24, scalable: true });
+        }
+
+        /**
+         * 贪心分段：每个二维码装到最大数量，装不下才新建下一个二维码
+         * @param {string[]} imeiList - IMEI 列表
+         * @returns {{groups: string[][], qrs: object[]}}
+         */
+        function splitIntoSegments(imeiList) {
+            const groups = [];
+            const qrs = [];
+            let index = 0;
+
+            while (index < imeiList.length) {
+                const limit = Math.min(MAX_IMEI_PER_QR, imeiList.length - index);
+                // 二分查找当前二维码在不超模块上限的前提下能装下的最大数量
+                let lo = 1;
+                let hi = limit;
+                let best = 1;
+                let bestQr = null;
+                while (lo <= hi) {
+                    const mid = Math.floor((lo + hi) / 2);
+                    const qr = makeQr(imeiList.slice(index, index + mid).join('\n'));
+                    if (qr && qr.getModuleCount() <= MAX_QR_MODULES) {
+                        best = mid;
+                        bestQr = qr;
+                        lo = mid + 1;
+                    } else {
+                        hi = mid - 1;
+                    }
+                }
+                if (!bestQr) bestQr = makeQr(imeiList[index]); // 兜底：单个IMEI成码
+
+                groups.push(imeiList.slice(index, index + best));
+                qrs.push(bestQr);
+                index += best;
+            }
+
+            return { groups, qrs };
+        }
+
+        /**
+         * Luhn 校验（IMEI 第15位为前14位计算出的校验位）
+         * @param {string} imei - 15位IMEI
+         * @returns {boolean} 校验是否通过
+         */
+        function isLuhnValid(imei) {
+            let sum = 0;
+            for (let i = 0; i < imei.length; i++) {
+                let digit = Number(imei[imei.length - 1 - i]);
+                if (i % 2 === 1) {
+                    digit *= 2;
+                    if (digit > 9) digit -= 9;
+                }
+                sum += digit;
+            }
+            return sum % 10 === 0;
+        }
+
+        /**
+         * 单个IMEI合法性检查
+         * @param {string} imei - 待检查的IMEI
+         * @returns {string} 不合法原因，合法时返回空串
+         */
+        function checkImei(imei) {
+            if (!/^\d+$/.test(imei)) return '含非数字字符';
+            if (imei.length !== IMEI_LENGTH) return `应为${IMEI_LENGTH}位，实际${imei.length}位`;
+            if (!isLuhnValid(imei)) return '校验位错误';
+            return '';
+        }
+
+        /**
+         * 找出所有不合法的IMEI（空行忽略，保留原行号便于定位）
+         * @param {string[]} lines - 按行拆分的输入
+         * @returns {{line: number, value: string, reason: string}[]}
+         */
+        function findInvalidImeis(lines) {
+            const invalid = [];
+            lines.forEach((line, index) => {
+                if (!line) return;
+                const reason = checkImei(line);
+                if (reason) invalid.push({ line: index + 1, value: line, reason });
+            });
+            return invalid;
+        }
+
+        /**
+         * 拼装不合法IMEI提示文案（最多列出3条）
+         * @param {{line: number, value: string, reason: string}[]} invalid
+         * @returns {string} 提示文案
+         */
+        function formatInvalidImeis(invalid) {
+            const detail = invalid.slice(0, 3)
+                .map(item => `第${item.line}行「${item.value || '空'}」（${item.reason}）`)
+                .join('；');
+            const more = invalid.length > 3 ? ` 等共 ${invalid.length} 个` : '';
+            return `IMEI不合法：${detail}${more}`;
+        }
+
+        /**
+         * 根据二维码数量决定列数
+         * @param {number} count - 二维码数量
+         * @returns {number} 列数
+         */
+        function gridColumns(count) {
+            if (count <= 1) return 1;
+            if (count === 2) return 2;
+            if (count === 3) return 3;
+            if (count === 4) return 2;
+            if (count <= 6) return 3;
+            return 4;
+        }
+
+        /**
+         * 生成A4排版的集成码页面
+         */
+        function generateA4Layout() {
+            const imeiText = document.getElementById('number-input').value.trim();
+            const margin = parseInt(document.getElementById('margin-select').value);
+
+            // 获取集成码信息
+            const companyName = document.getElementById('company-name').value.trim();
+            const brand = document.getElementById('brand').value.trim();
+            const product = document.getElementById('product').value.trim();
+            const model = document.getElementById('model').value.trim();
+            const color = document.getElementById('color').value.trim();
+            const boxCount = document.getElementById('box-count').value.trim();
+            const totalQuantity = document.getElementById('total-quantity').value.trim();
+            const stackNumber = document.getElementById('stack-number').value.trim();
+
+            // 垛号校验（用于生成垛码 TJPD日期_垛号）
+            if (!/^\d+$/.test(stackNumber) || Number(stackNumber) <= 0) {
+                showError('垛号请填写正整数');
+                resetPreview();
+                return false;
+            }
+
+            // 输入验证：逐行检查IMEI合法性（15位数字 + Luhn校验位）
+            if (!imeiText) {
+                showError('请输入至少1个IMEI号');
+                resetPreview();
+                return false;
+            }
+            const allLines = imeiText.split('\n').map(imei => imei.trim());
+            const imeiList = allLines.filter(Boolean);
+
+            if (imeiList.length === 0) {
+                showError('请输入有效的IMEI号');
+                resetPreview();
+                return false;
+            }
+
+            const invalidList = findInvalidImeis(allLines);
+            if (invalidList.length > 0) {
+                showError(formatInvalidImeis(invalidList));
+                resetPreview();
+                return false;
+            }
+
+            if (imeiList.length > MAX_IMEI_COUNT) {
+                showError(`IMEI号数量超过${MAX_IMEI_COUNT}个，请分批生成`);
+                resetPreview();
+                return false;
+            }
+
+            hideError();
+
+            // 自动分段并生成二维码
+            const { groups, qrs } = splitIntoSegments(imeiList);
+            if (qrs.some(qr => !qr)) {
+                showError('二维码生成失败，请检查输入内容');
+                resetPreview();
+                return false;
+            }
+
+            const count = groups.length;
+            const cols = gridColumns(count);
+            const rows = Math.ceil(count / cols);
+
+            // 垛码：TJPD + 年月日 + _ + 4位垛号，例如 TJPD20261225_0001
+            const now = new Date();
+            const dateCode = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+            const stackCode = `TJPD${dateCode}_${stackNumber.padStart(4, '0')}`;
+            const stackQr = makeQr(stackCode);
+            if (!stackQr) {
+                showError('垛码二维码生成失败');
+                resetPreview();
+                return false;
+            }
+
+            // 创建A4页面
+            const a4Page = document.createElement('div');
+            a4Page.className = 'a4-paper';
+            a4Page.style.setProperty('--a4-margin', `${margin}mm`);
+
+            // 创建头部：左侧文字信息，右侧垛码（文字 + 二维码）
+            const header = document.createElement('div');
+            header.className = 'packing-header';
+
+            const companyInfo = document.createElement('div');
+            companyInfo.className = 'company-info';
+
+            const productInfoDiv = document.createElement('div');
+            productInfoDiv.className = 'product-info';
+            productInfoDiv.innerHTML = `
+                <p><strong>厂商名称：</strong>${companyName}</p>
+                <p><strong>品牌：</strong>${brand}</p>
+                <p><strong>品名：</strong>${product}</p>
+                <p><strong>型号：</strong>${model}</p>
+                <p><strong>颜色：</strong>${color}</p>
+                <p><strong>箱数：</strong>${boxCount}</p>
+                <p><strong>总数量：</strong>${totalQuantity}</p>
+            `;
+            companyInfo.appendChild(productInfoDiv);
+            header.appendChild(companyInfo);
+
+            // 垛码二维码 + 垛码文字
+            const stackBox = document.createElement('div');
+            stackBox.className = 'stack-box';
+
+            const stackQrWrap = document.createElement('div');
+            stackQrWrap.innerHTML = qrToSvg(stackQr);
+
+            const stackLabel = document.createElement('div');
+            stackLabel.className = 'stack-label';
+            stackLabel.textContent = `垛码：${stackCode}`;
+
+            stackBox.appendChild(stackQrWrap.firstElementChild);
+            stackBox.appendChild(stackLabel);
+            header.appendChild(stackBox);
+
+            // 创建二维码网格
+            const grid = document.createElement('div');
+            grid.className = 'qr-grid';
+            grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+            grid.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
+
+            groups.forEach((_, index) => {
+                const item = document.createElement('div');
+                item.className = 'qr-item';
+
+                const svgDiv = document.createElement('div');
+                svgDiv.innerHTML = qrToSvg(qrs[index]);
+
+                const labelDiv = document.createElement('div');
+                labelDiv.className = 'qr-label';
+                labelDiv.textContent = `集成码 ${index + 1}/${count}`;
+
+                item.appendChild(svgDiv.firstElementChild);
+                item.appendChild(labelDiv);
+                grid.appendChild(item);
+            });
+
+            // 组装A4页面
+            a4Page.appendChild(header);
+            a4Page.appendChild(grid);
+
+            // 显示预览
+            document.getElementById('empty-preview').classList.add('hidden');
+            const a4Preview = document.getElementById('a4-preview');
+            a4Preview.classList.remove('hidden');
+            const a4Container = document.getElementById('a4-container');
+            a4Container.innerHTML = '';
+            a4Container.appendChild(a4Page);
+
+            // 按可用空间计算二维码打印尺寸，确保不超出纸张
+            fitQrSizes(a4Page, header, cols, rows);
+
+            // 启用打印/导出按钮
+            document.getElementById('print-btn').disabled = false;
+            document.getElementById('print-btn').classList.remove('opacity-50', 'cursor-not-allowed');
+            document.getElementById('export-btn').disabled = false;
+            document.getElementById('export-btn').classList.remove('opacity-50', 'cursor-not-allowed');
+            return true;
+        }
+
+        /**
+         * 计算并设置二维码物理尺寸（mm），保证整页不溢出
+         * @param {HTMLElement} page - A4 纸张元素
+         * @param {HTMLElement} header - 头部元素
+         * @param {number} cols - 列数
+         * @param {number} rows - 行数
+         */
+        function fitQrSizes(page, header, cols, rows) {
+            const pageWidthMm = parseFloat(getComputedStyle(page).width) / PX_PER_MM;
+            const pageHeightMm = 210;
+            const marginMm = parseFloat(getComputedStyle(page).paddingLeft) / PX_PER_MM;
+            const headerStyle = getComputedStyle(header);
+            const headerMm = header.getBoundingClientRect().height / PX_PER_MM
+                + parseFloat(headerStyle.marginBottom) / PX_PER_MM;
+            const gapMm = 4; // 与 .qr-grid 的 gap 保持一致
+            const labelMm = 9; // 二维码下方「集成码 n/m」文字预留高度（20px 加粗）
+
+            const contentW = pageWidthMm - marginMm * 2;
+            const contentH = pageHeightMm - marginMm * 2;
+            const cellW = (contentW - gapMm * (cols - 1)) / cols;
+            const cellH = (contentH - headerMm - gapMm * (rows - 1)) / rows;
+
+            let size = Math.min(cellW, cellH - labelMm, MAX_QR_MM);
+            size = Math.max(20, size);
+            size = Math.floor(size * 10) / 10;
+
+            page.querySelectorAll('.qr-item svg').forEach(svg => {
+                svg.style.width = `${size}mm`;
+                svg.style.height = `${size}mm`;
+            });
+        }
+
+        /**
+         * 显示错误提示
+         * @param {string} msg - 错误信息
+         */
+        function showError(msg) {
+            const errorEl = document.getElementById('error-tip');
+            errorEl.textContent = msg;
+            errorEl.classList.remove('hidden');
+        }
+
+        /**
+         * 隐藏错误提示
+         */
+        function hideError() {
+            document.getElementById('error-tip').classList.add('hidden');
+        }
+
+        /**
+         * 清空预览并禁用打印/导出（数据不合法时避免误打旧标签）
+         */
+        function resetPreview() {
+            document.getElementById('a4-preview').classList.add('hidden');
+            document.getElementById('a4-container').innerHTML = '';
+            document.getElementById('empty-preview').classList.remove('hidden');
+            document.getElementById('print-btn').disabled = true;
+            document.getElementById('print-btn').classList.add('opacity-50', 'cursor-not-allowed');
+            document.getElementById('export-btn').disabled = true;
+            document.getElementById('export-btn').classList.add('opacity-50', 'cursor-not-allowed');
+        }
+
+        /**
+         * 清空输入
+         */
+        function clearInput() {
+            document.getElementById('number-input').value = '';
+            hideError();
+            updateQuantityInfo();
+            resetPreview();
+        }
+
+        /**
+         * 打印预览
+         */
+        function printPreview() {
+            // 打印前重新生成，避免数据变动后预览与打印不一致；数据不合法则不打印
+            if (!generateA4Layout()) return;
+            window.print();
+        }
+
+        /**
+         * 导出PDF（引导用户用打印到PDF）
+         */
+        function exportPDF() {
+            // 数据不合法则不进入打印对话框
+            if (!generateA4Layout()) return;
+            alert('请在打印窗口中选择「Microsoft Print to PDF」或「另存为PDF」，即可导出为PDF文件');
+            window.print();
+        }
+
+        /**
+         * IMEI输入自动换行：单行超过15位立即折行，保证每行恰好一个IMEI
+         */
+        function autoWrapImeiInput() {
+            const ta = document.getElementById('number-input');
+            const raw = ta.value;
+            const caret = ta.selectionStart;
+
+            let offset = 0; // 当前行在原文中的起始偏移
+            let newCaret = caret;
+            let changed = false;
+            const outLines = [];
+
+            raw.split('\n').forEach(line => {
+                // 去掉空白字符（含粘贴带入的空格），避免带空格的IMEI被误判超长而拆错
+                const clean = line.replace(/\s+/g, '');
+                if (clean !== line) changed = true;
+                if (clean.length > IMEI_LENGTH) {
+                    changed = true;
+                    for (let i = 0; i < clean.length; i += IMEI_LENGTH) {
+                        if (i > 0) {
+                            // 折行插在光标之前时，光标同步后移一位
+                            if (offset + i <= caret) newCaret += 1;
+                        }
+                        outLines.push(clean.slice(i, i + IMEI_LENGTH));
+                    }
+                } else {
+                    outLines.push(clean);
+                }
+                offset += line.length + 1;
+            });
+
+            if (!changed) return;
+
+            ta.value = outLines.join('\n');
+            ta.setSelectionRange(newCaret, newCaret);
+        }
+
+        /**
+         * IMEI去重：保留首次出现的行，删除后续重复行
+         * @returns {number} 被删除的重复行数量
+         */
+        function dedupeImeiInput() {
+            const ta = document.getElementById('number-input');
+            const raw = ta.value;
+            if (!raw) return 0;
+
+            const caret = ta.selectionStart;
+            const seen = new Set();
+            const kept = [];
+            let offset = 0;
+            let newCaret = caret;
+            let removed = 0;
+
+            raw.split('\n').forEach(line => {
+                const key = line.trim();
+                const start = offset;
+                offset += line.length + 1;
+
+                if (!key) {
+                    kept.push(line);
+                    return;
+                }
+                if (seen.has(key)) {
+                    removed += 1;
+                    if (start < caret) newCaret -= line.length + 1;
+                    return;
+                }
+                seen.add(key);
+                kept.push(line);
+            });
+
+            if (!removed) return 0;
+
+            ta.value = kept.join('\n');
+            newCaret = Math.max(0, Math.min(newCaret, ta.value.length));
+            ta.setSelectionRange(newCaret, newCaret);
+            return removed;
+        }
+
+        /**
+         * 根据输入同步总数量、箱数与已输入计数（箱数：每箱20个，不足一箱按一箱计）
+         * @param {number} removedCount - 本次自动去除的重复行数量
+         */
+        function updateQuantityInfo(removedCount = 0) {
+            const imeiText = document.getElementById('number-input').value.trim();
+            const totalInput = document.getElementById('total-quantity');
+            const boxInput = document.getElementById('box-count');
+            const statEl = document.getElementById('stat-tip');
+
+            if (!imeiText) {
+                totalInput.value = '0台';
+                boxInput.value = '0箱';
+                statEl.textContent = '已输入 0 个';
+                statEl.className = 'text-gray-500 text-xs mt-2';
+                hideError();
+                return;
+            }
+
+            const allLines = imeiText.split('\n').map(imei => imei.trim());
+            const imeiList = allLines.filter(Boolean);
+
+            totalInput.value = imeiList.length + '台';
+            boxInput.value = Math.ceil(imeiList.length / BOX_CAPACITY) + '箱';
+            if (imeiList.length > MAX_IMEI_COUNT) {
+                statEl.textContent = `已输入 ${imeiList.length} 个，超出上限 ${MAX_IMEI_COUNT} 个，请分批生成`;
+                statEl.className = 'text-red-500 text-xs mt-2';
+            } else if (removedCount > 0) {
+                statEl.textContent = `已输入 ${imeiList.length} 个，已自动去除 ${removedCount} 个重复IMEI`;
+                statEl.className = 'text-orange-500 text-xs mt-2';
+            } else {
+                statEl.textContent = `已输入 ${imeiList.length} 个`;
+                statEl.className = 'text-gray-500 text-xs mt-2';
+            }
+
+            // 实时逐行校验IMEI合法性
+            const invalidList = findInvalidImeis(allLines);
+            if (invalidList.length > 0) {
+                showError(formatInvalidImeis(invalidList));
+            } else {
+                hideError();
+            }
+        }
+
+        // 初始化事件监听
+        document.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('generate-btn').addEventListener('click', generateA4Layout);
+            document.getElementById('print-btn').addEventListener('click', printPreview);
+            document.getElementById('export-btn').addEventListener('click', exportPDF);
+            document.getElementById('clear-btn').addEventListener('click', clearInput);
+            document.getElementById('margin-select').addEventListener('change', generateA4Layout);
+            document.getElementById('number-input').addEventListener('input', event => {
+                if (event.isComposing) return; // 输入法组合中不处理
+                autoWrapImeiInput();
+                const removedCount = document.getElementById('dedupe-toggle').checked ? dedupeImeiInput() : 0;
+                updateQuantityInfo(removedCount);
+            });
+
+            // 去重开关：开启时立即对已有输入执行一次去重
+            document.getElementById('dedupe-toggle').addEventListener('change', event => {
+                const removedCount = event.target.checked ? dedupeImeiInput() : 0;
+                updateQuantityInfo(removedCount);
+            });
+
+            updateQuantityInfo();
+        });
+    </script>
+</body>
+</html>
