@@ -183,9 +183,13 @@
                     ></textarea>
                     <p id="error-tip" class="text-red-500 text-xs mt-2 hidden"></p>
                     <p id="stat-tip" class="text-gray-500 text-xs mt-2">已输入 0 个</p>
-                    <label class="flex items-center gap-2 text-sm text-gray-600 mt-3 cursor-pointer select-none">
+                    <label class="flex items-center gap-2 text-sm text-gray-600 mt-3 mb-2 cursor-pointer select-none">
                         <input type="checkbox" id="dedupe-toggle" checked class="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500">
                         自动去重（重复号只保留第1个）
+                    </label>
+                    <label class="flex items-center gap-2 text-sm text-gray-600 mb-3 cursor-pointer select-none">
+                        <input type="checkbox" id="imei-check-toggle" class="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500">
+                        IMEI合法性校验（15位数字 + Luhn校验位，仅IMEI装箱单）
                     </label>
                 </div>
                 <button id="clear-btn" class="w-full py-2 px-4 border border-gray-300 rounded-md text-gray-600 hover:bg-gray-50 transition mb-3">
@@ -523,7 +527,7 @@
                 return false;
             }
 
-            if (isImeiMode()) {
+            if (isImeiMode() && document.getElementById('imei-check-toggle').checked) {
                 const invalidList = findInvalidImeis(allLines);
                 if (invalidList.length > 0) {
                     showError(formatInvalidImeis(invalidList));
@@ -729,8 +733,8 @@
                 statEl.className = 'text-gray-500 text-xs mt-2';
             }
 
-            // IMEI装箱单模式：实时逐行校验IMEI合法性
-            if (isImeiMode()) {
+            // IMEI装箱单模式且勾选校验时：实时逐行校验IMEI合法性
+            if (isImeiMode() && document.getElementById('imei-check-toggle').checked) {
                 const invalidList = findInvalidImeis(allLines);
                 if (invalidList.length > 0) {
                     showError(formatInvalidImeis(invalidList));
@@ -768,6 +772,11 @@
             document.getElementById('dedupe-toggle').addEventListener('change', event => {
                 const removedCount = event.target.checked ? dedupeImeiInput() : 0;
                 updateQuantityInfo(removedCount);
+            });
+
+            // 校验开关：切换后立即刷新校验提示
+            document.getElementById('imei-check-toggle').addEventListener('change', () => {
+                updateQuantityInfo();
             });
 
             // 装箱类型切换后刷新校验与统计

@@ -166,9 +166,13 @@
                     ></textarea>
                     <p id="error-tip" class="text-red-500 text-xs mt-2 hidden"></p>
                     <p id="stat-tip" class="text-gray-500 text-xs mt-2">已输入 0 个</p>
-                    <label class="flex items-center gap-2 text-sm text-gray-600 mb-3 cursor-pointer select-none">
+                    <label class="flex items-center gap-2 text-sm text-gray-600 mb-2 cursor-pointer select-none">
                         <input type="checkbox" id="dedupe-toggle" checked class="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500">
                         自动去重（重复IMEI只保留第1个）
+                    </label>
+                    <label class="flex items-center gap-2 text-sm text-gray-600 mb-3 cursor-pointer select-none">
+                        <input type="checkbox" id="imei-check-toggle" class="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500">
+                        IMEI合法性校验（15位数字 + Luhn校验位）
                     </label>
                 </div>
                 <button id="clear-btn" class="w-full py-2 px-4 border border-gray-300 rounded-md text-gray-600 hover:bg-gray-50 transition mb-3">
@@ -444,7 +448,7 @@
                 return false;
             }
 
-            // 输入验证：逐行检查IMEI合法性（15位数字 + Luhn校验位）
+            // 输入验证：仅在勾选「IMEI合法性校验」时逐行检查（15位数字 + Luhn校验位）
             if (!imeiText) {
                 showError('请输入至少1个IMEI号');
                 resetPreview();
@@ -459,11 +463,13 @@
                 return false;
             }
 
-            const invalidList = findInvalidImeis(allLines);
-            if (invalidList.length > 0) {
-                showError(formatInvalidImeis(invalidList));
-                resetPreview();
-                return false;
+            if (document.getElementById('imei-check-toggle').checked) {
+                const invalidList = findInvalidImeis(allLines);
+                if (invalidList.length > 0) {
+                    showError(formatInvalidImeis(invalidList));
+                    resetPreview();
+                    return false;
+                }
             }
 
             if (imeiList.length > MAX_IMEI_COUNT) {
@@ -789,10 +795,14 @@
                 statEl.className = 'text-gray-500 text-xs mt-2';
             }
 
-            // 实时逐行校验IMEI合法性
-            const invalidList = findInvalidImeis(allLines);
-            if (invalidList.length > 0) {
-                showError(formatInvalidImeis(invalidList));
+            // 实时逐行校验IMEI合法性（仅在勾选校验时）
+            if (document.getElementById('imei-check-toggle').checked) {
+                const invalidList = findInvalidImeis(allLines);
+                if (invalidList.length > 0) {
+                    showError(formatInvalidImeis(invalidList));
+                } else {
+                    hideError();
+                }
             } else {
                 hideError();
             }
@@ -816,6 +826,11 @@
             document.getElementById('dedupe-toggle').addEventListener('change', event => {
                 const removedCount = event.target.checked ? dedupeImeiInput() : 0;
                 updateQuantityInfo(removedCount);
+            });
+
+            // 校验开关：切换后立即刷新校验提示
+            document.getElementById('imei-check-toggle').addEventListener('change', () => {
+                updateQuantityInfo();
             });
 
             updateQuantityInfo();
