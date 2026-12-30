@@ -3,7 +3,7 @@
 ## 会话启动强制加载顺序
 1. `.workbuddy/rules/project_rules.md`
 2. `.workbuddy/skills/tigear/SKILL.md`；同时读 `references/project-rules.md` 与 `references/project-memory-source.md`（`.trae` 源规则与项目记忆逐字节原文）
-3. `.workbuddy/memory/project_memory.md`（全部硬约束与工程约定）+ `.workbuddy/memory/<今天>.md`（过程记忆，append-only）；原始 topics/session 档案见 `.workbuddy/memory/archive/`，源规则逐字节归档见 `.workbuddy/memory/archive/source-exact/rules/project-memory.md`
+3. `.workbuddy/memory/project_memory.md`（全部硬约束与工程约定）+ `.workbuddy/memory/<今天>.md`（过程记忆，append-only）；原始 topics/session 档案见 `.workbuddy/memory/archive/sessions/`，源规则逐字节归档见 `.workbuddy/memory/archive/source-exact/rules/project-memory.md`
 
 ## 记忆写入与同步
 - 本项目记忆的唯一权威副本在仓库 `.workbuddy/memory/`，随项目纳入版本管理；禁止使用工具全局记忆目录中的本项目副本，若被自动生成则先合并回本仓库再删除全局副本。
