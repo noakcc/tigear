@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OneNET Token 生成器</title>
+<style>
+  :root {
+    --primary: #2563eb;
+    --primary-dark: #1d4ed8;
+    --primary-soft: #eff6ff;
+    --text: #1f2937;
+    --text-sub: #6b7280;
+    --border: #e5e7eb;
+    --border-input: #d1d5db;
+    --bg: #f3f6fb;
+    --readonly-bg: #f8fafc;
+    --radius: 10px;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    padding: 32px 20px 48px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Microsoft YaHei", "PingFang SC", system-ui, -apple-system, sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  .page {
+    max-width: 980px;
+    margin: 0 auto;
+  }
+
+  /* 顶部标题区 */
+  .header {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+
+  .header-icon {
+    flex: 0 0 auto;
+    width: 52px;
+    height: 52px;
+    border-radius: 14px;
+    background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 6px 16px rgba(37, 99, 235, .25);
+  }
+
+  .header-icon svg { width: 26px; height: 26px; }
+
+  .header h1 {
+    margin: 0;
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: .2px;
+  }
+
+  .header p {
+    margin: 4px 0 0;
+    font-size: 13px;
+    color: var(--text-sub);
+  }
+
+  /* 双栏卡片布局 */
+  .layout {
+    display: grid;
+    grid-template-columns: 1.1fr 1fr;
+    gap: 20px;
+    align-items: stretch;
+  }
+
+  .card {
+    display: flex;
+    flex-direction: column;
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, .05), 0 8px 24px rgba(15, 23, 42, .04);
+    padding: 22px 24px 24px;
+  }
+
+  .card-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 20px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  .card-title::before {
+    content: "";
+    width: 4px;
+    height: 16px;
+    border-radius: 2px;
+    background: var(--primary);
+  }
+
+  .row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+  }
+
+  .item { margin-bottom: 16px; }
+
+  label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #374151;
+  }
+
+  input, select, textarea {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--border-input);
+    border-radius: 8px;
+    background: #fff;
+    color: var(--text);
+    font-family: inherit;
+    font-size: 14px;
+    outline: none;
+    transition: border-color .15s, box-shadow .15s;
+  }
+
+  input::placeholder, textarea::placeholder { color: #9ca3af; }
+
+  input:focus, select:focus, textarea:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, .12);
+  }
+
+  input[readonly], textarea[readonly] {
+    background: var(--readonly-bg);
+    color: #334155;
+  }
+
+  textarea {
+    min-height: 150px;
+    resize: vertical;
+    font-family: ui-monospace, SFMono-Regular, Consolas, "Courier New", monospace;
+    font-size: 13px;
+    line-height: 1.6;
+    word-break: break-all;
+  }
+
+  .result-card textarea { flex: 1; }
+
+  #outEt {
+    font-family: ui-monospace, SFMono-Regular, Consolas, "Courier New", monospace;
+    font-weight: 600;
+    color: var(--primary-dark);
+  }
+
+  .info {
+    margin: 8px 0 0;
+    padding: 8px 11px;
+    border-left: 3px solid #60a5fa;
+    border-radius: 0 6px 6px 0;
+    background: var(--primary-soft);
+    color: #475569;
+    font-size: 12px;
+  }
+
+  .btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    padding: 12px 18px;
+    border: none;
+    border-radius: 8px;
+    background: linear-gradient(135deg, #2563eb, #1d4ed8);
+    color: #fff;
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, .22);
+    transition: transform .12s, box-shadow .15s, filter .15s;
+  }
+
+  .btn-primary:hover {
+    filter: brightness(1.05);
+    box-shadow: 0 6px 16px rgba(37, 99, 235, .3);
+  }
+
+  .btn-primary:active { transform: translateY(1px); }
+
+  .btn-primary svg { width: 17px; height: 17px; }
+
+  .foot-tip {
+    margin: 14px 0 0;
+    font-size: 12px;
+    color: var(--text-sub);
+  }
+
+  .result-card .foot-tip { margin-top: auto; padding-top: 14px; }
+
+  @media (max-width: 760px) {
+    body { padding: 20px 14px 32px; }
+    .layout { grid-template-columns: 1fr; }
+    .row { grid-template-columns: 1fr; gap: 0; }
+    .card { padding: 18px; }
+    .header h1 { font-size: 20px; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="header">
+    <div class="header-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="7.5" cy="15.5" r="5.5"/>
+        <path d="m21 2-9.6 9.6"/>
+        <path d="m15.5 7.5 3 3L22 7l-3-3"/>
+      </svg>
+    </div>
+    <div>
+      <h1>OneNET Token 生成器</h1>
+      <p>填写鉴权参数与过期时间，自动生成 OneNET 平台 HMAC 签名 Token</p>
+    </div>
+  </header>
+
+  <div class="layout">
+    <section class="card">
+      <h2 class="card-title">鉴权参数</h2>
+
+      <div class="item">
+        <label for="res">res</label>
+        <input id="res" placeholder="products/产品ID/devices/设备名称">
+      </div>
+      <div class="item">
+        <label for="accessKey">accessKey（Base64 密钥）</label>
+        <input id="accessKey" placeholder="设备密钥 / 产品 accessKey">
+      </div>
+      <div class="row">
+        <div class="item">
+          <label for="method">签名算法 method</label>
+          <select id="method">
+            <option value="md5">md5</option>
+            <option value="sha1">sha1</option>
+            <option value="sha256" selected>sha256</option>
+          </select>
+        </div>
+        <div class="item">
+          <label for="ver">鉴权版本 version</label>
+          <select id="ver">
+            <option value="2018-10-31">2018-10-31（老 MQTT）</option>
+            <option value="2022-05-01">2022-05-01（新版 API）</option>
+          </select>
+        </div>
+      </div>
+      <div class="item">
+        <label for="expireTime">Token 过期时间（本地时间）</label>
+        <input id="expireTime" type="datetime-local">
+        <p class="info">选择未来时刻，自动转为 et（Unix 时间戳）</p>
+      </div>
+
+      <button class="btn-primary" onclick="genToken()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>
+        </svg>
+        生成 Token
+      </button>
+    </section>
+
+    <section class="card result-card">
+      <h2 class="card-title">生成结果</h2>
+
+      <div class="item">
+        <label for="outToken">输出 Token</label>
+        <textarea id="outToken" readonly placeholder="点击「生成 Token」后显示完整鉴权字符串"></textarea>
+      </div>
+      <div class="item">
+        <label for="outEt">调试信息 et</label>
+        <input id="outEt" readonly placeholder="Unix 时间戳（秒）">
+      </div>
+      <p class="foot-tip">Token 由 version、res、et、method、sign 五个参数组成，可直接用于 OneNET 设备连接鉴权。</p>
+    </section>
+  </div>
+</div>
+
+<script>
+// 页面默认过期时间：2038-01-01 00:00（本地时间）
+(function setDefaultTime(){
+  document.getElementById('expireTime').value = '2038-01-01T00:00';
+})();
+
+async function genToken(){
+  const res = document.getElementById('res').value.trim();
+  const ak = document.getElementById('accessKey').value.trim();
+  const method = document.getElementById('method').value;
+  const version = document.getElementById('ver').value;
+  const timeStr = document.getElementById('expireTime').value;
+
+  if(!res || !ak || !timeStr){
+    alert("请填写 res、accessKey 和过期时间");
+    return;
+  }
+  const expireDate = new Date(timeStr);
+  const et = String(Math.floor(expireDate.getTime() / 1000));
+  const nowTs = Math.floor(Date.now() / 1000);
+  if(Number(et) <= nowTs){
+    alert("过期时间必须是未来时间！");
+    return;
+  }
+
+  const rawKey = Uint8Array.from(atob(ak), c => c.charCodeAt(0));
+  const sigStr = et + "\n" + method + "\n" + res + "\n" + version;
+  const encoder = new TextEncoder();
+  const data = encoder.encode(sigStr);
+
+  const hashMap = {md5:'MD5', sha1:'SHA-1', sha256:'SHA-256'};
+  const hashName = hashMap[method];
+  const keyObj = await crypto.subtle.importKey(
+    'raw', rawKey, {name:"HMAC", hash:hashName}, false, ["sign"]
+  );
+  const sigBuf = await crypto.subtle.sign("HMAC", keyObj, data);
+  const sign = btoa(String.fromCharCode(...new Uint8Array(sigBuf)));
+
+  const u = encodeURIComponent;
+  const token = `version=${u(version)}&res=${u(res)}&et=${u(et)}&method=${u(method)}&sign=${u(sign)}`;
+
+  document.getElementById('outEt').value = et;
+  document.getElementById('outToken').value = token;
+}
+</script>
+</body>
+</html>
