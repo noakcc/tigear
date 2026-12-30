@@ -5,11 +5,11 @@ description: tigear 项目（001.html / 002.html / 004.html / 004-1.html 装箱�
 
 # tigear 项目技能
 
-本技能由项目内只读源 `.trae/rules/project-memory.md` 与 `.trae/memory/project_memory.md` 复刻、学习并适配到 `.workbuddy/` 体系；原始规则与项目记忆逐字节保存在 `references/project-rules.md`、`references/project-memory-source.md`，归档见 `.workbuddy/memory/archive/`。`.trae/` 为只读来源，任何任务都不得修改。
+本技能由项目内只读源 `.trae/rules/project-memory.md` 与 `.trae/memory/project_memory.md` 复刻、学习并适配到 `.workbuddy/` 体系；原始规则与项目记忆逐字节保存在 `references/project-rules.md`、`references/project-memory-source.md`，归档见 `.trae/memory/sessions/`。`.trae/` 为只读来源，任何任务都不得修改。
 
 ## 1. 记忆加载（强制，每次任务开始先做）
 
-- 本项目上下文与记忆的唯一权威位置是 `.workbuddy/memory/`，随项目纳入版本管理；每次会话先读 `.workbuddy/rules/project_rules.md`、`.workbuddy/memory/MEMORY.md`、`.workbuddy/memory/project_memory.md`，再读最近日期的 `.workbuddy/memory/<YYYY-MM-DD>.md`（过程记忆，append-only）。原始 topics/session 逐字节档案见 `.workbuddy/memory/archive/<YYYYMMDD>/`。
+- 本项目上下文与记忆的唯一权威位置是 `.workbuddy/memory/`，随项目纳入版本管理；每次会话先读 `.workbuddy/rules/project_rules.md`、`.workbuddy/memory/MEMORY.md`、`.workbuddy/memory/project_memory.md`，再读最近日期的 `.workbuddy/memory/<YYYY-MM-DD>.md`（过程记忆，append-only）。原始 topics/session 见只读源 `.trae/memory/sessions/`。
 - 不得依赖或读取工具全局记忆目录中的本项目副本（如 `%USERPROFILE%\.trae-cn\memory\projects\...` 或云端全局副本）；全局 `user_profile.md` 不放置本项目记忆位置指引；加载入口为项目规则 `.workbuddy/rules/project_rules.md`。
 - 若全局记忆目录又被运行时自动生成了本项目内容，必须先与项目内文件逐条比对：把缺失的约束、摘要、会话明细按时间顺序合并进 `.workbuddy/memory/`，校验无误后再删除全局副本，禁止未合并直接丢弃。
 - 记忆分工：过程流水（进度、现象、排查过程、结论）写 `.workbuddy/memory/<YYYY-MM-DD>.md`；长期规则与边界写 `.workbuddy/memory/project_memory.md`；可复用的干货归技能三层，三者不混写。新增/更新记忆先读后增量追加（append-only），不整篇覆盖。
@@ -56,4 +56,3 @@ description: tigear 项目（001.html / 002.html / 004.html / 004-1.html 装箱�
 - `references/project-rules.md`：`.trae/rules/project-memory.md` 逐字节原文（记忆加载与全局目录清理规则）。
 - `references/project-memory-source.md`：`.trae/memory/project_memory.md` 逐字节原文（硬约束与工程约定源清单）。
 - `.workbuddy/memory/project_memory.md`：适配 `.workbuddy/` 口径后的长期约束清单。
-- `.workbuddy/memory/archive/`：`.trae/memory/` 原始 topics / session_memory 逐字节归档。
